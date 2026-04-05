@@ -1,0 +1,208 @@
+(function () {
+try {
+const currentScript = document.currentScript;
+if (!currentScript) return;
+
+const config = {
+webhook: currentScript.dataset.webhook || "",
+clientId: currentScript.dataset.client || "default",
+title: currentScript.dataset.title || "AI Asistent",
+welcome: currentScript.dataset.welcome || "Hello👋 How can I help you?",
+color: currentScript.dataset.color || "#4f46e5"
+};
+
+if (!config.webhook) {
+console.error("Chatbot: Missing webhook URL");
+return;
+}
+
+// --- izolácia (zabráni duplicitnému loadu)
+if (window.__AI_CHAT_LOADED__) return;
+window.__AI_CHAT_LOADED__ = true;
+
+// --- CSS
+const style = document.createElement("style");
+style.textContent = `
+#ai-chat-btn {
+position: fixed;
+bottom: 20px;
+right: 20px;
+background: ${config.color};
+color: #fff;
+border: none;
+padding: 14px 18px;
+border-radius: 50px;
+cursor: pointer;
+font-weight: bold;
+z-index: 999999;
+}
+
+#ai-chat-box {
+position: fixed;
+bottom: 80px;
+right: 20px;
+width: 360px;
+height: 520px;
+background: #fff;
+border-radius: 12px;
+box-shadow: 0 10px 40px rgba(0,0,0,.2);
+display: none;
+flex-direction: column;
+font-family: Arial, sans-serif;
+z-index: 999999;
+overflow: hidden;
+}
+
+#ai-chat-header {
+background: ${config.color};
+color: #fff;
+padding: 14px;
+font-weight: bold;
+display: flex;
+justify-content: space-between;
+}
+
+#ai-chat-close {
+cursor: pointer;
+}
+
+#ai-chat-messages {
+flex: 1;
+padding: 10px;
+overflow-y: auto;
+font-size: 14px;
+}
+
+#ai-chat-input {
+border: none;
+border-top: 1px solid #eee;
+padding: 12px;
+width: 100%;
+box-sizing: border-box;
+outline: none;
+}
+
+.ai-msg { margin: 6px 0; }
+.ai-user { font-weight: bold; }
+.ai-error { color: red; }
+
+.typing span {
+display:inline-block;
+width:6px;
+height:6px;
+margin:2px;
+background:${config.color};
+border-radius:50%;
+animation: blink 1s infinite;
+}
+
+@keyframes blink {
+0%,50%,100% {opacity:0;}
+25%,75% {opacity:1;}
+}
+`;
+document.head.appendChild(style);
+
+// --- BUTTON
+const btn = document.createElement("button");
+btn.id = "ai-chat-btn";
+btn.textContent = "Chat";
+document.body.appendChild(btn);
+
+// --- CHAT BOX
+const box = document.createElement("div");
+box.id = "ai-chat-box";
+box.innerHTML = `
+<div id="ai-chat-header">
+${config.title}
+<span id="ai-chat-close">✕</span>
+</div>
+<div id="ai-chat-messages">
+<div class="ai-msg">${config.welcome}</div>
+</div>
+<input id="ai-chat-input" placeholder="Napíš správu..." />
+`;
+document.body.appendChild(box);
+
+const messages = box.querySelector("#ai-chat-messages");
+const input = box.querySelector("#ai-chat-input");
+const closeBtn = box.querySelector("#ai-chat-close");
+
+btn.onclick = () => {
+box.style.display = box.style.display === "flex" ? "none" : "flex";
+};
+
+closeBtn.onclick = () => (box.style.display = "none");
+
+// --- session
+let session = localStorage.getItem("ai_session");
+if (!session) {
+session = Math.random().toString(36).slice(2);
+localStorage.setItem("ai_session", session);
+}
+
+function addMessage(html) {
+const div = document.createElement("div");
+div.className = "ai-msg";
+div.innerHTML = html;
+messages.appendChild(div);
+messages.scrollTop = messages.scrollHeight;
+}
+
+function showTyping() {
+const div = document.createElement("div");
+div.className = "typing";
+div.innerHTML = "<span></span><span></span><span></span>";
+messages.appendChild(div);
+messages.scrollTop = messages.scrollHeight;
+return div;
+}
+
+input.addEventListener("keypress", async (e) => {
+if (e.key === "Enter" && input.value.trim()) {
+const text = input.value.trim();
+input.value = "";
+
+addMessage(`<span class="ai-user">Ty:</span> ${text}`);
+
+const typing = showTyping();
+
+try {
+const res = await fetch(config.webhook, {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({
+message: text,
+client_id: config.clientId,
+session_id: session
+})
+});
+
+const data = await res.json();
+typing.remove();
+
+const reply = data.reply || "Bez odpovede.";
+
+let i = 0;
+const div = document.createElement("div");
+div.className = "ai-msg";
+messages.appendChild(div);
+
+const interval = setInterval(() => {
+div.innerHTML = `<b>AI:</b> ${reply.slice(0, i)}`;
+messages.scrollTop = messages.scrollHeight;
+i++;
+if (i > reply.length) clearInterval(interval);
+}, 15);
+
+} catch (err) {
+typing.remove();
+addMessage(`<span class="ai-error">AI: Chyba spojenia</span>`);
+}
+}
+});
+
+} catch (e) {
+console.error("Chatbot error:", e);
+}
+})();

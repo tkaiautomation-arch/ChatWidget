@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Chat Widget</title>
+</head>
+<body>
+OK
+<script src="chatbot.js" defer></script>
+</body>
+</html>
